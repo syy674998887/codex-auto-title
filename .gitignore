@@ -1,0 +1,7 @@
+var/
+__pycache__/
+.DS_Store
+/docs/
+/reference/
+/AGENTS.md
+/CLAUDE.md

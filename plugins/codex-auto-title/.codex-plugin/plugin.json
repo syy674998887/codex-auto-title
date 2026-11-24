@@ -1,0 +1,22 @@
+{
+  "name": "codex-auto-title",
+  "version": "0.1.0",
+  "description": "首轮由 Codex CLI 命名，此后默认在第 5、10、15…轮评估会话标题。",
+  "license": "MIT",
+  "keywords": [
+    "session",
+    "title",
+    "rename",
+    "hooks",
+    "productivity"
+  ],
+  "interface": {
+    "displayName": "Auto Title",
+    "shortDescription": "自动命名会话，并随会话演进更新标题",
+    "longDescription": "首轮由 Codex CLI 原生命名。插件默认每 5 轮让后台临时副本按用户的语言评估当前标题。原标题仍准确时沿用，任务换题后更新。检测到人工改名时，停止更新这条会话。",
+    "category": "Productivity",
+    "capabilities": [
+      "Write"
+    ]
+  }
+}
