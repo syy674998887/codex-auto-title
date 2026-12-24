@@ -17,8 +17,8 @@ class HookTests(unittest.TestCase):
         root = Path(self.temp.name)
         self.hook = load_hook()
         values = {"VAR": root, "STATE": root / "state", "LOG": root / "log.jsonl",
-                  "FLAG": root / "ENABLED", "DISABLED_FLAG": root / "DISABLED",
-                  "CONFIG": root / "config.json", "USER_CONFIG": None, "IS_PLUGIN": False}
+                  "FLAG": root / "ENABLED", "CONFIG": root / "config.json",
+                  "USER_CONFIG": None, "IS_PLUGIN": False}
         for key, value in values.items():
             self.hook.__dict__[key] = value
         self.hook.FLAG.touch()
@@ -346,6 +346,20 @@ class HookTests(unittest.TestCase):
             self.assertEqual(self.hook.extract_title(text), "")
         self.assertEqual(self.hook.extract_title("TITLE： 修改菜单"), "修改菜单")
         self.assertEqual(len(self.hook.extract_title("TITLE: " + "标" * 60)), 40)
+
+    def test_long_title_is_not_cut_inside_a_word(self):
+        for text, expected in (
+                # 前三条是真实模型写过的标题
+                ("Rename photos by EXIF date with mtime fallback", "Rename photos by EXIF date with mtime"),
+                ("Implement and test Okta SSO with SAML and OIDC", "Implement and test Okta SSO with SAML"),
+                ("Check for unused and missing translation keys in CI", "Check for unused and missing translation"),
+                # 正好 40 字符，不截断
+                ("Set up and document mobile feature flags", "Set up and document mobile feature flags"),
+                # 夹在中文里的英文词也不拆开
+                ("标" * 33 + "TypeScript配置", "标" * 33),
+                # 退到词首会丢掉一半以上时，直接截断
+                ("修复" + "x" * 60, "修复" + "x" * 38)):
+            self.assertEqual(self.hook.extract_title("TITLE: " + text), expected)
 
     def test_foreground_stop_does_not_start_app_server(self):
         with patch.object(self.hook, "AppServer", side_effect=AssertionError("foreground RPC")):

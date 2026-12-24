@@ -5,8 +5,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "plugins/codex-auto-title/hooks"
-if not HOOKS.is_dir():
-    HOOKS = ROOT / "hooks"
 sys.path.insert(0, str(HOOKS))
 
 

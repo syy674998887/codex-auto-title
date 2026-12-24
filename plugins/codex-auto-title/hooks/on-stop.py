@@ -13,22 +13,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from codex_rpc import AppServer, DEFAULT_RPC_TIMEOUT, RpcDisconnected, RpcError
-from title_runtime import atomic_json, codex_home, detach_options, file_lock, session_key, write_lock_path
+from title_runtime import atomic_json, detach_options, file_lock, session_key, write_lock_path
 
 BASE = Path(__file__).resolve().parent.parent
-plugin_root = os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
+plugin_root = os.environ.get("PLUGIN_ROOT")
 IS_PLUGIN = bool(plugin_root) and Path(plugin_root).resolve() == BASE
-PLUGIN_DATA = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
-VAR = Path(PLUGIN_DATA) if IS_PLUGIN and PLUGIN_DATA else (
-    codex_home() / "plugins/data/codex-auto-title" if IS_PLUGIN else BASE / "var")
+VAR = Path(os.environ["PLUGIN_DATA"]) if IS_PLUGIN else BASE / "var"
 STATE = VAR / "state"
 LOG = VAR / "log.jsonl"
 FLAG = VAR / "ENABLED"
-DISABLED_FLAG = VAR / "DISABLED"
 CONFIG = BASE / "config.json"
 USER_CONFIG = VAR / "config.json" if IS_PLUGIN else None
 DEFAULTS = {"every": 5}
 MAX_TITLE_CHARS = 40
+# 中文和日文不靠空格分词，可以在任意字后截断。其余文字连成一段算一个词。
+WORD_CHAR = r"[^\s\u3040-\u30ff\u3400-\u9fff]"
 INITIAL_READ_TIMEOUT = 0.5
 TITLE_TIMEOUT = 120
 TITLE_PROMPT = (
@@ -37,6 +36,7 @@ TITLE_PROMPT = (
     "Follow-up work on the same task can keep the same title. If the title is absent or the task has "
     "changed enough to require a new title, use the language of the user's latest request about "
     "that task. For a new Chinese title, use 6-12 characters. "
+    "For a new title in another language, use 3-6 words and at most 36 characters. "
     "Do not call tools or add commentary. Reply with exactly one line in the format TITLE: <title>"
 )
 
@@ -60,7 +60,7 @@ def config():
 
 
 def is_active():
-    return not Path(DISABLED_FLAG).exists() if IS_PLUGIN else Path(FLAG).exists()
+    return IS_PLUGIN or Path(FLAG).exists()
 
 
 def active_job(st, job_id):
@@ -133,9 +133,19 @@ def save_state(session_id, data):
 
 
 def local_name(session_id):
-    # 保留原来的前台快路径：只读本地状态，不启动 app-server。
+    # 前台快路径：只读本地状态，不启动 app-server。
     from codex_state import explicit_name
     return explicit_name(session_id)
+
+
+def shorten(title):
+    """超长时截断。切点落在单词中间就退到这个词之前，除非会因此丢掉一半以上。"""
+    cut = title[:MAX_TITLE_CHARS]
+    if re.match(WORD_CHAR + "{2}", title[MAX_TITLE_CHARS - 1:]):
+        whole = re.sub(WORD_CHAR + "+$", "", cut)
+        if len(whole) * 2 >= MAX_TITLE_CHARS:
+            cut = whole
+    return cut.rstrip()
 
 
 def extract_title(message, current=None):
@@ -153,7 +163,7 @@ def extract_title(message, current=None):
     title = match.group(1).strip("\"'`“”「」*-—:： ")
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in title):
         return ""
-    title = re.sub(r" +", " ", title)[:MAX_TITLE_CHARS].rstrip()
+    title = shorten(re.sub(r" +", " ", title))
     return title if any(ch.isalnum() for ch in title) else ""
 
 

@@ -1,6 +1,6 @@
 {
   "name": "codex-auto-title",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "首轮由 Codex CLI 命名，此后默认在第 5、10、15…轮评估会话标题。",
   "license": "MIT",
   "keywords": [

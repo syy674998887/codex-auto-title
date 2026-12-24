@@ -2,6 +2,8 @@ var/
 __pycache__/
 .DS_Store
 /docs/
+/preview/
 /reference/
 /AGENTS.md
 /CLAUDE.md
+/NEXT.md

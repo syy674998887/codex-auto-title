@@ -199,11 +199,11 @@ class ManagementTests(unittest.TestCase):
             {"hooks": [self.other]}], "SessionStart": [{"hooks": [self.other]}]}}
         before = json.dumps(doc)
         new = dict(self.ours, command="new command")
-        result = manager.update_document(doc, "codex-auto-title", new)
+        result = manager.update_document(doc, new)
         self.assertEqual(result["hooks"]["Stop"][0]["hooks"], [new, self.other])
         self.assertEqual(result["hooks"]["Stop"][0]["extra"], 8)
         self.assertEqual(result["hooks"]["Stop"][1], doc["hooks"]["Stop"][1])
-        removed = manager.update_document(doc, "codex-auto-title")
+        removed = manager.update_document(doc)
         self.assertEqual(removed["hooks"]["Stop"][0]["hooks"], [self.other])
         self.assertEqual(removed["hooks"]["SessionStart"], doc["hooks"]["SessionStart"])
         self.assertEqual(json.dumps(doc), before)
@@ -211,50 +211,48 @@ class ManagementTests(unittest.TestCase):
     def test_reinstall_is_idempotent_and_retains_group_positions(self):
         doc = {"hooks": {"Stop": [{"hooks": [self.ours]}, {"hooks": [self.other]},
                                     {"hooks": [self.ours]}]}}
-        result = manager.update_document(doc, "codex-auto-title", self.ours)
+        result = manager.update_document(doc, self.ours)
         self.assertEqual(result["hooks"]["Stop"][1], doc["hooks"]["Stop"][1])
         self.assertEqual(result["hooks"]["Stop"][2]["hooks"], [])
-        self.assertEqual(manager.update_document(result, "codex-auto-title", self.ours), result)
+        self.assertEqual(manager.update_document(result, self.ours), result)
 
     def test_upgrade_and_uninstall_both_events_preserve_other_handlers(self):
         old = {"hooks": {"Stop": [{"hooks": [self.ours, self.other]}],
                          "UserPromptSubmit": [{"hooks": [self.other], "extra": 3}]}}
         new = dict(self.ours, command="updated")
-        installed = manager.update_document(old, "codex-auto-title", new)
+        installed = manager.update_document(old, new)
         self.assertEqual(installed["hooks"]["UserPromptSubmit"],
                          [{"hooks": [self.other], "extra": 3}, {"hooks": [dict(new, timeout=1)]}])
-        self.assertEqual(manager.update_document(installed, "codex-auto-title", new), installed)
-        removed = manager.update_document(installed, "codex-auto-title")
+        self.assertEqual(manager.update_document(installed, new), installed)
+        removed = manager.update_document(installed)
         self.assertEqual(removed["hooks"]["Stop"], [{"hooks": [self.other]}])
         self.assertEqual(removed["hooks"]["UserPromptSubmit"],
                          [{"hooks": [self.other], "extra": 3}, {"hooks": []}])
-        self.assertEqual(manager.update_document(removed, "codex-auto-title"), removed)
-        mac = manager.update_document(old, "codex-auto-title-MAC", {"statusMessage": "codex-auto-title-MAC"})
-        self.assertEqual(mac["hooks"]["UserPromptSubmit"], old["hooks"]["UserPromptSubmit"])
+        self.assertEqual(manager.update_document(removed), removed)
 
-    def test_twin_and_renamed_clone_identification(self):
-        self.assertEqual(manager.identify(self.ours), "codex-auto-title")
-        self.assertEqual(manager.identify({"command": "/x/codex-auto-title-MAC/hooks/on-stop.py"}),
-                         "codex-auto-title-MAC")
-        self.assertEqual(manager.identify({"statusMessage": "codex-auto-title-MAC",
-                                          "command": "/renamed/hooks/on-stop.py"}), "codex-auto-title-MAC")
-
-    def test_install_refuses_twin_registration(self):
-        other = dict(self.ours, statusMessage="codex-auto-title-MAC")
-        with self.assertRaisesRegex(ValueError, "双生"):
-            manager.install_preflight({"hooks": {"Stop": [{"hooks": [other]}]}},
-                                      "codex-auto-title")
+    def test_own_handler_is_recognized_by_name_or_path(self):
+        for handler, expected in (
+                (self.ours, True),  # 目录改过名，靠名称识别
+                ({"command": "python3 /x/codex-auto-title/hooks/on-stop.py"}, True),
+                ({"command": r"python C:\x\codex-auto-title\hooks\on-stop.py"}, True),
+                ({"command": "python3 /x/codex-auto-title-fork/hooks/on-stop.py"}, False),
+                ({"command": None}, False), (self.other, False)):
+            with self.subTest(handler=handler):
+                self.assertIs(manager.is_ours(handler), expected)
 
     def test_install_is_offline(self):
-        with patch.object(codex_rpc, "codex_bin", side_effect=AssertionError("no CLI query")):
-            manager.install_preflight({}, "codex-auto-title")
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(manager, "codex_home", return_value=Path(folder)), patch.object(
+                    codex_rpc, "codex_bin", side_effect=AssertionError("no CLI query")):
+                manager.manage("install", support.HOOKS.parent)
+            self.assertTrue((Path(folder) / "hooks.json").exists())
 
     def test_invalid_document_is_not_rewritten(self):
         for doc in ([], {"hooks": []}, {"hooks": {"Stop": {}}},
                     {"hooks": {"UserPromptSubmit": [{"hooks": {}}]}},
                     {"hooks": {"Stop": [{"hooks": [None]}]}}):
             with self.assertRaises(ValueError):
-                manager.update_document(doc, "codex-auto-title", self.ours)
+                manager.update_document(doc, self.ours)
 
     def test_custom_home_and_shell_special_paths(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -262,9 +260,8 @@ class ManagementTests(unittest.TestCase):
             (base / "hooks").mkdir(parents=True)
             (base / "hooks/on-stop.py").write_text('print("safe execution")\n')
             home = Path(folder) / "custom home"
-            with patch.object(manager, "codex_home", return_value=home), patch.object(
-                    manager, "install_preflight"):
-                manager.manage("install", "codex-auto-title", base)
+            with patch.object(manager, "codex_home", return_value=home):
+                manager.manage("install", base)
             doc = json.loads((home / "hooks.json").read_text())
             bundled = json.loads((support.HOOKS / "hooks.json").read_text())["hooks"]
             for event in ("UserPromptSubmit", "Stop"):
@@ -286,12 +283,14 @@ class ManagementTests(unittest.TestCase):
             home.mkdir()
             path = home / "hooks.json"
             path.write_text("{}")
+            update = manager.update_document
             def external_edit(*args):
                 path.write_text('{"description": "another agent"}')
+                return update(*args)
             with patch.object(manager, "codex_home", return_value=home), patch.object(
-                    manager, "install_preflight", side_effect=external_edit):
+                    manager, "update_document", side_effect=external_edit):
                 with self.assertRaisesRegex(ValueError, "其他进程"):
-                    manager.manage("install", "codex-auto-title", base)
+                    manager.manage("install", base)
             self.assertEqual(json.loads(path.read_text()), {"description": "another agent"})
 
     @unittest.skipIf(os.name == "nt", "symlink setup requires Windows privileges")
@@ -305,9 +304,8 @@ class ManagementTests(unittest.TestCase):
             target = root / "dotfiles.json"
             target.write_text("{}")
             (home / "hooks.json").symlink_to(target)
-            with patch.object(manager, "codex_home", return_value=home), patch.object(
-                    manager, "install_preflight"):
-                manager.manage("install", "codex-auto-title", base)
+            with patch.object(manager, "codex_home", return_value=home):
+                manager.manage("install", base)
             self.assertTrue((home / "hooks.json").is_symlink())
             self.assertEqual(json.loads(target.read_text())["hooks"]["Stop"][0]["hooks"][0]["statusMessage"],
                              "codex-auto-title")

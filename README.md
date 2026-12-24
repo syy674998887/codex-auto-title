@@ -25,14 +25,16 @@ codex plugin marketplace add https://github.com/syy674998887/codex-auto-title.gi
 codex plugin add codex-auto-title@codex-auto-title
 ```
 
-Start a new session in your project. Before your first prompt, use `/hooks` to trust `UserPromptSubmit` and `Stop` for `codex-auto-title`. If you use `codex-auto-title-MAC`, disable it first.
+Start a new session in your project. Before your first prompt, open `/hooks` and trust `Auto Title` under both `UserPromptSubmit` and `Stop`.
+
+To update the plugin, run `codex plugin marketplace upgrade codex-auto-title`, then trust both entries again in `/hooks`. The plugin does not run until you do.
 
 Disable the plugin in `/plugins` or uninstall it with `codex plugin remove codex-auto-title@codex-auto-title`.
 
 <details>
 <summary>Manual installation with Bash</summary>
 
-Choose one installation method per profile. For manual setup, run both scripts from the repository root and trust the same two entries in `/hooks`.
+Choose one installation method per profile. For manual setup, run both scripts from the repository root, then trust the same two entries in `/hooks`, where they appear as `codex-auto-title`.
 
 ```sh
 ./install.sh

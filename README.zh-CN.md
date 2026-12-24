@@ -25,14 +25,16 @@ codex plugin marketplace add https://github.com/syy674998887/codex-auto-title.gi
 codex plugin add codex-auto-title@codex-auto-title
 ```
 
-回到自己的项目，新开一条 Codex 会话。发送第一条消息前，在 `/hooks` 中信任 `codex-auto-title` 的 `UserPromptSubmit` 和 `Stop` 两项。如果正在使用 `codex-auto-title-MAC`，先将它停用。
+回到自己的项目，新开一条 Codex 会话。发送第一条消息前，在 `/hooks` 中信任 `UserPromptSubmit` 和 `Stop` 下的 `Auto Title`。
+
+要更新插件，运行 `codex plugin marketplace upgrade codex-auto-title`，再到 `/hooks` 重新信任这两项。重新信任之前，插件不会运行。
 
 要暂停插件，在 `/plugins` 里停用。要卸载，运行 `codex plugin remove codex-auto-title@codex-auto-title`。
 
 <details>
 <summary>用 Bash 手动安装</summary>
 
-同一套 Codex 配置只选一种安装方式。手动安装时，在仓库根目录运行这两个脚本，再到 `/hooks` 信任上述两项。
+同一套 Codex 配置只选一种安装方式。手动安装时，在仓库根目录运行这两个脚本，再到 `/hooks` 信任上述两项，它们在列表里显示为 `codex-auto-title`。
 
 ```sh
 ./install.sh

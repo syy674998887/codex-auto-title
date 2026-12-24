@@ -9,7 +9,7 @@
             "command": "python3 -B \"$PLUGIN_ROOT/hooks/on-stop.py\"",
             "commandWindows": "py -3 -B \"${PLUGIN_ROOT}\\hooks\\on-stop.py\"",
             "timeout": 1,
-            "statusMessage": "codex-auto-title"
+            "statusMessage": "Auto Title"
           }
         ]
       }
@@ -22,7 +22,7 @@
             "command": "python3 -B \"$PLUGIN_ROOT/hooks/on-stop.py\"",
             "commandWindows": "py -3 -B \"${PLUGIN_ROOT}\\hooks\\on-stop.py\"",
             "timeout": 15,
-            "statusMessage": "codex-auto-title"
+            "statusMessage": "Auto Title"
           }
         ]
       }

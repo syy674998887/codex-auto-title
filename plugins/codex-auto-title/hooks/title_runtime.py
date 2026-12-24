@@ -26,7 +26,7 @@ def session_key(value):
 
 
 def write_lock_path(session_id):
-    # 两个独立项目使用同一个写回锁，避免它们同时 read → name/set。
+    # 放在 CODEX_HOME 下，两种安装方式共用，避免同时 read → name/set。
     return codex_home() / "auto-title" / "locks" / (session_key(session_id) + ".lock")
 
 

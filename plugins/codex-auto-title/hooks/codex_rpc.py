@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-CLIENT_INFO = {"name": "codex-auto-title", "title": "codex-auto-title", "version": "0.1.0"}
+CLIENT_INFO = {"name": "codex-auto-title", "title": "codex-auto-title", "version": "0.1.1"}
 DEFAULT_RPC_TIMEOUT = 25
 
 
@@ -48,7 +48,7 @@ class AppServer:
         self.send_lock = threading.Lock()
         self.next_id = 0
 
-    def reset_deadline(self, timeout=DEFAULT_RPC_TIMEOUT):
+    def reset_deadline(self, timeout):
         self.deadline = time.monotonic() + timeout
         return self.deadline
 
@@ -169,7 +169,7 @@ class AppServer:
         thread = result.get("thread") if isinstance(result, dict) else None
         if not isinstance(thread, dict) or thread.get("id") != thread_id:
             raise RpcError("thread/read 返回无效的 thread")
-        # 本机 0.153.4 生成的 schema：name 是可选的 string/null。
+        # name 可以缺失、为 null 或字符串。
         if thread.get("name") is not None and not isinstance(thread["name"], str):
             raise RpcError("thread/read 返回无效的 name")
         return thread

@@ -12,28 +12,19 @@ from pathlib import Path
 
 from title_runtime import atomic_json, codex_home, file_lock
 
-PRODUCT_EVENTS = {"codex-auto-title": ("Stop", "UserPromptSubmit"), "codex-auto-title-MAC": ("Stop",)}
-PRODUCTS = tuple(PRODUCT_EVENTS)
+PRODUCT = "codex-auto-title"
+EVENTS = ("Stop", "UserPromptSubmit")
 
 
-def identify(handler):
-    if not isinstance(handler, dict):
-        return None
-    status = handler.get("statusMessage", handler.get("status_message"))
-    if status in PRODUCTS:
-        return status
-    command = handler.get("command") or ""
-    if not isinstance(command, str):
-        return None
-    # 兼容旧注册；完整路径段不会把双生项目互相误认。
-    normalized = command.replace("\\", "/")
-    for product in PRODUCTS:
-        if "/" + product + "/hooks/on-stop.py" in normalized:
-            return product
-    return None
+def is_ours(handler):
+    if handler.get("statusMessage") == PRODUCT:
+        return True
+    # 用户改过显示名时按脚本路径识别。只认完整路径段，不会误认名字相近的目录。
+    command = handler.get("command")
+    return isinstance(command, str) and "/" + PRODUCT + "/hooks/on-stop.py" in command.replace("\\", "/")
 
 
-def validate_document(doc, event="Stop"):
+def validate_document(doc, event):
     if not isinstance(doc, dict):
         raise ValueError("hooks.json 顶层必须是对象")
     hooks = doc.get("hooks", {})
@@ -50,13 +41,13 @@ def validate_document(doc, event="Stop"):
     return groups
 
 
-def update_event(doc, event, product, replacement):
+def update_event(doc, event, replacement):
     groups = validate_document(doc, event)
     replaced = False
     for group in groups:
         updated = []
         for handler in group.get("hooks", []):
-            if identify(handler) == product:
+            if is_ours(handler):
                 if replacement is not None and not replaced:
                     updated.append(copy.deepcopy(replacement))
                     replaced = True
@@ -70,27 +61,18 @@ def update_event(doc, event, product, replacement):
     # 保留空组，避免把其他组的索引移动。Codex 会忽略无 handler 的组。
 
 
-def update_document(doc, product, replacement=None):
+def update_document(doc, replacement=None):
     """分别更新各事件中的本工具注册，整份文档一次保存。"""
     result = copy.deepcopy(doc)
-    for event in PRODUCT_EVENTS[product]:
+    for event in EVENTS:
         handler = replacement
         if event == "UserPromptSubmit" and handler is not None:
             handler = dict(handler, timeout=1)
-        update_event(result, event, product, handler)
+        update_event(result, event, handler)
     return result
 
 
-def install_preflight(doc, product):
-    for event in PRODUCT_EVENTS[product]:
-        for group in validate_document(doc, event):
-            for handler in group.get("hooks", []):
-                owner = identify(handler)
-                if owner and owner != product:
-                    raise ValueError("另一个双生项目已注册，请先卸载")
-
-
-def manage(action, product, base):
+def manage(action, base):
     base = Path(base).resolve()
     requested_path = codex_home() / "hooks.json"
     if action == "uninstall" and not requested_path.exists():
@@ -112,16 +94,13 @@ def manage(action, product, base):
             script = base / "hooks/on-stop.py"
             if not script.is_file():
                 raise ValueError("找不到 on-stop.py")
-            if product == "codex-auto-title-MAC" and not os.access(base / "tools/fm-title", os.X_OK):
-                raise ValueError("fm-title 未编译或不可执行，请先运行 ./build.sh")
-            install_preflight(doc, product)
             replacement = {
                 "type": "command",
                 "command": shlex.join([sys.executable, "-B", str(script)]),
                 "timeout": 15,
-                "statusMessage": product,
+                "statusMessage": PRODUCT,
             }
-        updated = update_document(doc, product, replacement)
+        updated = update_document(doc, replacement)
         if updated == doc:
             print("注册没有变化。插件卸载请使用 codex plugin remove。")
             return
@@ -144,7 +123,7 @@ def manage(action, product, base):
     print("手动 hook 已%s：%s" % ("注册" if action == "install" else "移除", path))
     if action == "install":
         print("下一步：在 Codex /hooks 信任当前定义，然后运行 ./enable.sh。")
-        print("请在 /hooks 和 /plugins 确认：自动命名只启用一个项目、一种安装方式。")
+        print("请在 /hooks 和 /plugins 确认只启用了一种安装方式。")
     else:
         print("运行状态和备份保留；已启动的写回可能完成。")
 
@@ -152,11 +131,10 @@ def manage(action, product, base):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("install", "uninstall"))
-    parser.add_argument("--product", required=True, choices=PRODUCTS)
     parser.add_argument("--base", required=True)
     args = parser.parse_args()
     try:
-        manage(args.action, args.product, args.base)
+        manage(args.action, args.base)
     except (OSError, ValueError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

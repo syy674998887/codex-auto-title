@@ -1,4 +1,3 @@
-#!/usr/bin/python3
 """为新会话观察首个显式名称：先读 threads.name，缺失时再查 session_index.jsonl。
 
 这些本地存储只提供初始线索。周期评估与写回通过 Codex 的 thread/read 核对原名。
@@ -8,9 +7,10 @@ import json
 import os
 import sqlite3
 
-CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
-STATE_DB = os.path.join(CODEX_HOME, "state_5.sqlite")
-SESSION_INDEX = os.path.join(CODEX_HOME, "session_index.jsonl")
+from title_runtime import codex_home
+
+STATE_DB = codex_home() / "state_5.sqlite"
+SESSION_INDEX = codex_home() / "session_index.jsonl"
 
 
 def _name_column(session_id):
