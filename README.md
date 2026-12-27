@@ -12,13 +12,15 @@ Codex CLI gives a new session its first title. By default, this plugin reviews t
 | 5 | Update the notes pane |
 | 10 | Fix arrow keys in the notes dropdown |
 
-Each scheduled review makes at most one model request. If the worker finds a manual rename before generation, it skips the request. The naming prompt and reply stay in the ephemeral fork. The worker releases the fork when it finishes, and `codex resume` shows the name on the original session. Codex may retain diagnostic logs for the fork.
+Each scheduled review makes at most one model request. That request counts toward your model quota. The naming prompt and reply stay in a temporary, read-only copy of the conversation. Codex may keep diagnostic logs after the copy is released.
 
-The plugin preserves sessions that already have a name when it first encounters them. For a new, unnamed session it remembers the first name it observes. If the name it reads back from Codex differs from the expected one, it keeps that name and stops updating the session. A manual name set before the plugin observes the first name can become that initial name. The worker reads the saved name again just before updating it. The Codex rename API accepts only the thread ID and new name, so a manual rename between those two calls can still be overwritten.
+The plugin leaves previously named sessions alone. For a new session, it remembers the first name it sees. It checks for manual renames before generating a title and again before writing it. If it detects a change, it stops updating that session. A manual rename before the first name is recorded can count as the initial name. A rename between the final check and the write can still be overwritten.
+
+**If the terminal still shows the old title**, check `codex resume`. In Codex CLI 0.180.0 the open window can keep the old title even after the list updates. Reopening the session refreshes the footer.
 
 ## Quick start
 
-Requires Python 3.9+ and Codex CLI with hooks enabled. Background naming uses the turn-bounded ephemeral forks available in Codex CLI 0.172.0. Run these commands from any directory to install from GitHub.
+Requires Python 3.9+ and Codex CLI with hooks and support for forking at a completed turn, as in CLI 0.172.0. Choose one installation method per Codex configuration. To install from GitHub, run these commands from any directory.
 
 ```sh
 codex plugin marketplace add https://github.com/syy674998887/codex-auto-title.git
@@ -27,21 +29,18 @@ codex plugin add codex-auto-title@codex-auto-title
 
 Start a new session in your project. Before your first prompt, open `/hooks` and trust `Auto Title` under both `UserPromptSubmit` and `Stop`.
 
-To update the plugin, run `codex plugin marketplace upgrade codex-auto-title`, then trust both entries again in `/hooks`. The plugin does not run until you do.
+To update, run `codex plugin marketplace upgrade codex-auto-title`. Check both entries in `/hooks` and trust any marked as modified. Codex skips changed hooks until you approve them.
 
 Disable the plugin in `/plugins` or uninstall it with `codex plugin remove codex-auto-title@codex-auto-title`.
 
 <details>
 <summary>Manual installation with Bash</summary>
 
-Choose one installation method per profile. For manual setup, run both scripts from the repository root, then trust the same two entries in `/hooks`, where they appear as `codex-auto-title`.
+1. From the repository root, run `./install.sh` to register both hooks in `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`).
+2. In Codex, open `/hooks` and trust `codex-auto-title` under both `UserPromptSubmit` and `Stop`.
+3. From the repository root, run `./enable.sh`.
 
-```sh
-./install.sh
-./enable.sh
-```
-
-Edit `plugins/codex-auto-title/config.json` to configure this installation. Use `./disable.sh` to pause it or `./uninstall.sh` to remove the hooks.
+Edit `plugins/codex-auto-title/config.json` to configure this installation. Use `./disable.sh` to pause it or `./uninstall.sh` to remove the registrations. Uninstalling keeps local state, logs and backups.
 
 </details>
 

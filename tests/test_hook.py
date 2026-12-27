@@ -29,8 +29,9 @@ class HookTests(unittest.TestCase):
                         patch.object(title_runtime, "codex_home", return_value=root / "codex")):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.spawn = patch.object(self.hook, "spawn_writer").start()
-        self.addCleanup(patch.stopall)
+        writer = patch.object(self.hook, "spawn_writer")
+        self.spawn = writer.start()
+        self.addCleanup(writer.stop)
         self.cfg = {"every": 5}
 
     def stop(self, turn, **fields):
@@ -311,7 +312,7 @@ class HookTests(unittest.TestCase):
         self.spawn.assert_not_called()
         self.assertFalse(self.hook.state_path("sid").exists())
 
-    def test_collect_persistence_failure_never_spawns(self):
+    def test_unsaved_review_job_never_starts_writer(self):
         save = self.hook.save_state
         def fail_on_job(sid, state):
             if state["write_job"]:
@@ -347,7 +348,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.hook.extract_title("TITLE： 修改菜单"), "修改菜单")
         self.assertEqual(len(self.hook.extract_title("TITLE: " + "标" * 60)), 40)
 
-    def test_long_title_is_not_cut_inside_a_word(self):
+    def test_long_title_prefers_whole_words_when_at_least_half_fits(self):
         for text, expected in (
                 # 前三条是真实模型写过的标题
                 ("Rename photos by EXIF date with mtime fallback", "Rename photos by EXIF date with mtime"),

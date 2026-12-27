@@ -24,51 +24,50 @@ def is_ours(handler):
     return isinstance(command, str) and "/" + PRODUCT + "/hooks/on-stop.py" in command.replace("\\", "/")
 
 
-def validate_document(doc, event):
-    if not isinstance(doc, dict):
-        raise ValueError("hooks.json 顶层必须是对象")
-    hooks = doc.get("hooks", {})
-    if not isinstance(hooks, dict):
-        raise ValueError("hooks 必须是对象")
+def update_event(hooks, event, replacement):
     groups = hooks.get(event, [])
     if not isinstance(groups, list):
         raise ValueError(f"{event} 必须是数组")
-    for group in groups:
-        if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
-            raise ValueError(f"{event} group 格式无效")
-        if any(not isinstance(h, dict) for h in group.get("hooks", [])):
-            raise ValueError("hook handler 格式无效")
-    return groups
-
-
-def update_event(doc, event, replacement):
-    groups = validate_document(doc, event)
     replaced = False
     for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError(f"{event} group 格式无效")
+        if "hooks" not in group:
+            continue
+        handlers = group["hooks"]
+        if not isinstance(handlers, list):
+            raise ValueError(f"{event} group 格式无效")
         updated = []
-        for handler in group.get("hooks", []):
+        for handler in handlers:
+            if not isinstance(handler, dict):
+                raise ValueError("hook handler 格式无效")
             if is_ours(handler):
                 if replacement is not None and not replaced:
-                    updated.append(copy.deepcopy(replacement))
+                    updated.append(replacement)
                     replaced = True
             else:
                 updated.append(handler)
-        if "hooks" in group:
-            group["hooks"] = updated
+        # 保留空组，避免移动其他组的索引。
+        group["hooks"] = updated
     if replacement is not None and not replaced:
-        doc.setdefault("hooks", {}).setdefault(event, []).append(
-            {"hooks": [copy.deepcopy(replacement)]})
-    # 保留空组，避免把其他组的索引移动。Codex 会忽略无 handler 的组。
+        hooks.setdefault(event, []).append({"hooks": [replacement]})
 
 
 def update_document(doc, replacement=None):
     """分别更新各事件中的本工具注册，整份文档一次保存。"""
+    if not isinstance(doc, dict):
+        raise ValueError("hooks.json 顶层必须是对象")
     result = copy.deepcopy(doc)
+    if replacement is None and "hooks" not in result:
+        return result
+    hooks = result.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("hooks 必须是对象")
     for event in EVENTS:
-        handler = replacement
+        handler = copy.deepcopy(replacement)
         if event == "UserPromptSubmit" and handler is not None:
-            handler = dict(handler, timeout=1)
-        update_event(result, event, handler)
+            handler["timeout"] = 1
+        update_event(hooks, event, handler)
     return result
 
 
@@ -76,7 +75,7 @@ def manage(action, base):
     base = Path(base).resolve()
     requested_path = codex_home() / "hooks.json"
     if action == "uninstall" and not requested_path.exists():
-        print("没有手动 hook 注册文件，无需卸载。插件请使用 codex plugin remove。")
+        print("没有手动 hook 注册文件，无需卸载。")
         return
     # 保留 dotfiles 常用的符号链接，原子替换实际目标文件。
     path = requested_path.resolve()
@@ -85,9 +84,6 @@ def manage(action, base):
             original = path.read_bytes()
             doc = json.loads(original)
         except FileNotFoundError:
-            if action == "uninstall":
-                print("没有手动 hook 注册文件，无需卸载。插件请使用 codex plugin remove。")
-                return
             original, doc = None, {}
         replacement = None
         if action == "install":
@@ -102,7 +98,7 @@ def manage(action, base):
             }
         updated = update_document(doc, replacement)
         if updated == doc:
-            print("注册没有变化。插件卸载请使用 codex plugin remove。")
+            print("手动 hook 注册没有变化。")
             return
         # 不覆盖不遵守本工具锁的外部编辑；发现变化就让用户协调。
         try:

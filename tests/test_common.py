@@ -123,7 +123,6 @@ class RpcTests(unittest.TestCase):
                 with self.assertRaises(codex_rpc.RpcError):
                     server.read_thread("sid")
 
-
     def test_optional_name_can_be_absent(self):
         server = codex_rpc.AppServer()
         with patch.object(server, "call", return_value={"thread": {"id": "sid"}}):
@@ -253,6 +252,18 @@ class ManagementTests(unittest.TestCase):
                     {"hooks": {"Stop": [{"hooks": [None]}]}}):
             with self.assertRaises(ValueError):
                 manager.update_document(doc, self.ours)
+
+    def test_invalid_second_event_leaves_file_and_backups_untouched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            path = home / "hooks.json"
+            original = json.dumps({"hooks": {"Stop": [{"hooks": [self.ours, self.other]}],
+                                              "UserPromptSubmit": [{"hooks": [None]}]}})
+            path.write_text(original, encoding="utf-8")
+            with patch.object(manager, "codex_home", return_value=home), self.assertRaises(ValueError):
+                manager.manage("uninstall", support.HOOKS.parent)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertFalse(list(home.glob("hooks.json.bak-*")))
 
     def test_custom_home_and_shell_special_paths(self):
         with tempfile.TemporaryDirectory() as folder:

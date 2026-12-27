@@ -4,6 +4,6 @@ __pycache__/
 /docs/
 /preview/
 /reference/
-/AGENTS.md
-/CLAUDE.md
-/NEXT.md
+*.md
+!/README.md
+!/README.zh-CN.md

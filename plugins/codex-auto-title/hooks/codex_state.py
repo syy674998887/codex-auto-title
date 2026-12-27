@@ -4,52 +4,49 @@
 """
 
 import json
-import os
 import sqlite3
+from contextlib import closing
 
 from title_runtime import codex_home
 
-STATE_DB = codex_home() / "state_5.sqlite"
-SESSION_INDEX = codex_home() / "session_index.jsonl"
+CODEX_HOME = codex_home()
+STATE_DB = CODEX_HOME / "state_5.sqlite"
+SESSION_INDEX = CODEX_HOME / "session_index.jsonl"
 
 
 def _name_column(session_id):
-    """paginated 模式下标题的落点。legacy 下恒为 None。"""
-    if not os.path.exists(STATE_DB):
-        return None
+    """只读查询 threads.name。数据库不存在或不可读时回退到索引。"""
     try:
-        # 只读打开：Codex 可能正在写（WAL），我们绝不能干扰它。
-        conn = sqlite3.connect("file:%s?mode=ro" % STATE_DB, uri=True, timeout=2.0)
-        try:
+        # 先转义路径中的 #、?、% 等字符，再附加只读参数。
+        with closing(sqlite3.connect(STATE_DB.as_uri() + "?mode=ro", uri=True, timeout=2.0)) as conn:
             row = conn.execute("SELECT name FROM threads WHERE id=?", (session_id,)).fetchone()
-        finally:
-            conn.close()
-    except Exception:
+    except (OSError, sqlite3.Error):
         return None
-    return row[0] if row and row[0] else None
+    return row[0] if row and isinstance(row[0], str) and row[0] else None
 
 
 def _session_index_name(session_id):
-    """legacy 模式下标题的落点。追加写，同一 id 可能多行，取最后一行。"""
-    if not os.path.exists(SESSION_INDEX):
-        return None
+    """索引追加写入，取同一会话最后一条有效的名称。"""
     found = None
     try:
-        with open(SESSION_INDEX, encoding="utf-8") as fh:
+        with SESSION_INDEX.open(encoding="utf-8") as fh:
             for line in fh:
                 if session_id not in line:
-                    continue  # 便宜的预筛，避免对几万行全做 json 解析
+                    continue  # 只解析可能属于该会话的行。
                 try:
                     entry = json.loads(line)
-                except Exception:
+                except ValueError:
                     continue
-                if entry.get("id") == session_id and entry.get("thread_name"):
-                    found = entry["thread_name"]
-    except Exception:
+                if not isinstance(entry, dict) or entry.get("id") != session_id:
+                    continue
+                name = entry.get("thread_name")
+                if isinstance(name, str) and name:
+                    found = name
+    except (OSError, UnicodeError):
         return None
     return found
 
 
 def explicit_name(session_id):
-    """返回 /rename 或 thread/name/set 保存的显式名称，缺失时返回 None。"""
+    """读取本地名称线索。是否手动改名由后台通过 thread/read 确认。"""
     return _name_column(session_id) or _session_index_name(session_id)
